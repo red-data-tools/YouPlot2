@@ -412,10 +412,10 @@ module YouPlot2
         require_xy_values(x1, y1, "#{method1} pair 1")
         plot = call_plot(method1, x1, y1, params, xlim, ylim, name: params.name || "")
 
-        pairs[1..].each_with_index do |(xi, yi), i|
-          require_xy_values(xi, yi, "#{method1} pair #{i + 2}")
+        pairs[1..].each_with_index do |(x_values, y_values), i|
+          require_xy_values(x_values, y_values, "#{method1} pair #{i + 2}")
           nm = headers ? headers[(i + 1) * 2] : ""
-          call_plot_bang(method1, plot, xi, yi, name: nm)
+          call_plot_bang(method1, plot, x_values, y_values, name: nm)
         end
         plot
       end

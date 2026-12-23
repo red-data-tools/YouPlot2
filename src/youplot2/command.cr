@@ -21,7 +21,7 @@ module YouPlot2
 
     def run
       # The ensure block needs this value when parsing or plotting fails.
-      completed = false # ameba:disable Lint/UselessAssign
+      completed = false
       parser = Parser.new(@argv, @params, @options)
       parser.parse
 
@@ -58,7 +58,7 @@ module YouPlot2
     private def process_progressive_input(input_files : Array(String), cmd : String)
       previous_lines = 0
       # The ensure block restores the cursor if an earlier operation fails.
-      cursor_hidden = false # ameba:disable Lint/UselessAssign
+      cursor_hidden = false
 
       if options.output_path
         raise UsageError.new("progressive mode cannot write plots to --output FILE")
