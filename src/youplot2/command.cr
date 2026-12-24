@@ -77,7 +77,8 @@ module YouPlot2
       previous_lines = read_progressive_inputs(input_files, cmd, previous_lines) { !!exit_reason }
       unless exit_reason
         previous_lines = process_progressive_record(cmd, previous_lines, final: true)
-        create_plot(cmd) if @data && !progressive_ready?(cmd)
+        # Surface data errors when the stream ends before the first plot can be drawn.
+        create_plot(cmd) if @data && (previous_lines.zero? || !progressive_ready?(cmd))
       end
 
       sanitize_progressive_output(previous_lines, cursor_hidden)
@@ -181,7 +182,11 @@ module YouPlot2
 
         STDERR.puts @data.inspect if options.debug?
 
-        plot = create_plot(cmd)
+        begin
+          plot = create_plot(cmd)
+        rescue NoDataError
+          next
+        end
         previous_lines = output_plot_progressive(plot)
         output_io.print "\e[#{previous_lines}F" if previous_lines > 0
       end

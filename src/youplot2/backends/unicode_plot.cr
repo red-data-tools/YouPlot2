@@ -61,8 +61,8 @@ module YouPlot2
         series = data.series
         require_series(data, 1, "histogram")
         params.title ||= headers[0] if headers
-        values = series[0].map { |v| to_f64_or_zero(v) }
-        require_values(values, "histogram")
+        values = series[0].compact_map { |value| present_value(value) }
+        require_plot_values(values)
 
         if symbol = symbol_chars(params.symbol)
           ::UnicodePlot.histogram(
@@ -135,10 +135,14 @@ module YouPlot2
         series = data.series
         require_series(data, 1, "boxplot")
         names = headers || (1..series.size).map(&.to_s)
-        float_series = series.map { |col| col.map { |v| to_f64_or_zero(v) } }
+        boxes = series.zip(names).compact_map do |(column, name)|
+          values = column.compact_map { |value| present_value(value) }
+          {name, values} unless values.empty?
+        end
+        require_plot_values(boxes)
 
         ::UnicodePlot.boxplot(
-          names, float_series,
+          boxes.map(&.[0]), boxes.map(&.[1]),
           title: params.title || "",
           xlabel: params.xlabel || "",
           border: to_border(params.border, :corners),
@@ -217,25 +221,9 @@ module YouPlot2
         headers = data.headers
         require_series(data, 1, "lineplot")
         params.ylabel ||= headers[0] if headers
-        y = data.series[0].map { |v| to_f64_or_zero(v) }
-        require_values(y, "lineplot")
-        ::UnicodePlot.lineplot(
-          y,
-          title: params.title || "",
-          width: params.width,
-          height: params.height,
-          xlabel: params.xlabel || "",
-          ylabel: params.ylabel || "",
-          border: to_border(params.border, :solid),
-          margin: params.margin || 3,
-          padding: params.padding || 1,
-          labels: params.labels != false,
-          color: resolve_color(params.color, :auto),
-          canvas: to_canvas(params.canvas),
-          xlim: params.xlim || {0.0, 0.0},
-          ylim: params.ylim || {0.0, 0.0},
-          grid: params.grid != false,
-        )
+        x, y = present_points(nil, data.series[0])
+        require_plot_values(y)
+        call_plot(:lineplot, x, y, params, params.xlim || {0.0, 0.0}, params.ylim || {0.0, 0.0}, name: "")
       end
 
       private def line_multi(data : Data, params : Parameters, fmt : String?) : ::UnicodePlot::Plot
@@ -247,12 +235,10 @@ module YouPlot2
           params.xlabel ||= headers[x_col]
           params.ylabel ||= headers[y_col]
         end
-        x = data.series[x_col].map { |v| to_f64_or_zero(v) }
-        y = data.series[y_col].map { |v| to_f64_or_zero(v) }
-        require_xy_values(x, y, "lineplot")
-        xlim = params.xlim || {0.0, 0.0}
-        ylim = params.ylim || {0.0, 0.0}
-        call_plot(:lineplot, x, y, params, xlim, ylim, name: "")
+        x_positions = data.series[x_col].map { |value| present_value(value) }
+        x, y = present_points(x_positions, data.series[y_col])
+        require_plot_values(y)
+        call_plot(:lineplot, x, y, params, params.xlim || {0.0, 0.0}, params.ylim || {0.0, 0.0}, name: "")
       end
 
       private def to_border(s : String?, default : Symbol) : Symbol
@@ -372,57 +358,68 @@ module YouPlot2
         end
       end
 
+      private alias XYSeries = Tuple(Array(Float64), Array(Float64), String)
+
       private def plot_xyy(data : Data, method1 : Symbol,
                            params : Parameters) : ::UnicodePlot::Plot
         headers = data.headers
-        series = data.series.map { |col| col.map { |v| to_f64_or_zero(v) } }
-
-        if headers
-          params.name ||= headers[1]
-          params.xlabel ||= headers[0]
+        params.xlabel ||= headers[0] if headers
+        x_positions = data.series[0].map { |value| present_value(value) }
+        series = data.series[1..].map_with_index do |column, i|
+          x, y = present_points(x_positions, column)
+          name = headers ? headers[i + 1] : ""
+          {x, y, name}
         end
-
-        xlim = params.xlim || auto_lim(series[0])
-        ylim = params.ylim || auto_lim(series[1..].flat_map(&.itself))
-        require_values(series[0], "#{method1} x series")
-        require_values(series[1], "#{method1} y series")
-
-        plot = call_plot(method1, series[0], series[1], params, xlim, ylim,
-          name: params.name || "")
-        if series.size > 2
-          (2...series.size).each do |i|
-            nm = headers ? headers[i] : ""
-            call_plot_bang(method1, plot, series[0], series[i], name: nm)
-          end
-        end
-        plot
+        plot_pairs(series, method1, params)
       end
 
       private def plot_xyxy(data : Data, method1 : Symbol,
                             params : Parameters) : ::UnicodePlot::Plot
         headers = data.headers
-        float_series = data.series.map { |col| col.map { |v| to_f64_or_zero(v) } }
-        pairs = float_series.each_slice(2).to_a
+        series = data.series.each_slice(2).map_with_index do |(x_column, y_column), i|
+          x_positions = x_column.map { |value| present_value(value) }
+          x, y = present_points(x_positions, y_column)
+          name = headers ? headers[i * 2] : ""
+          {x, y, name}
+        end.to_a
+        plot_pairs(series, method1, params)
+      end
 
-        xlim = params.xlim || auto_lim(pairs.flat_map(&.first))
-        ylim = params.ylim || auto_lim(pairs.flat_map(&.last))
+      private def plot_pairs(series : Array(XYSeries), method : Symbol, params : Parameters) : ::UnicodePlot::Plot
+        series.reject! { |(_, y, _)| y.empty? }
+        require_plot_values(series)
 
-        params.name ||= headers[0] if headers
-        x1, y1 = pairs[0]
-        require_xy_values(x1, y1, "#{method1} pair 1")
-        plot = call_plot(method1, x1, y1, params, xlim, ylim, name: params.name || "")
+        xlim = params.xlim || auto_lim(series.map(&.[0]))
+        ylim = params.ylim || auto_lim(series.map(&.[1]))
 
-        pairs[1..].each_with_index do |(x_values, y_values), i|
-          require_xy_values(x_values, y_values, "#{method1} pair #{i + 2}")
-          nm = headers ? headers[(i + 1) * 2] : ""
-          call_plot_bang(method1, plot, x_values, y_values, name: nm)
+        x, y, name = series.shift
+        plot = call_plot(method, x, y, params, xlim, ylim, name: params.name || name)
+        series.each do |(x_values, y_values, series_name)|
+          call_plot_bang(method, plot, x_values, y_values, name: series_name)
         end
         plot
       end
 
-      private def auto_lim(arr : Array(Float64)) : {Float64, Float64}
-        return {0.0, 0.0} if arr.empty?
-        {arr.min, arr.max}
+      private def auto_lim(columns : Array(Array(Float64))) : {Float64, Float64}
+        {columns.min_of(&.min), columns.max_of(&.max)}
+      end
+
+      private def present_points(x_positions : Array(Float64?)?, column : Array(String?)) : {Array(Float64), Array(Float64)}
+        xs = [] of Float64
+        ys = [] of Float64
+        column.each_with_index do |value, i|
+          x = x_positions ? x_positions[i]? : (i + 1).to_f64
+          if x && (y = present_value(value))
+            xs << x
+            ys << y
+          end
+        end
+        {xs, ys}
+      end
+
+      private def present_value(value : String?) : Float64?
+        return if value.nil? || value.blank?
+        to_f64_or_zero(value)
       end
 
       private def to_f64_or_zero(v : String?) : Float64
@@ -507,12 +504,8 @@ module YouPlot2
         raise DataError.new("#{label} has no data values") if values.empty?
       end
 
-      private def require_xy_values(x : Array(Float64), y : Array(Float64), label : String) : Nil
-        require_values(x, label)
-        require_values(y, label)
-        if x.size != y.size
-          raise DataError.new("#{label} has mismatched x/y lengths (x: #{x.size}, y: #{y.size})")
-        end
+      private def require_plot_values(values : Array) : Nil
+        raise NoDataError.new("there are no values to plot") if values.empty?
       end
 
       private def validate_yx_format(fmt : String?, command : String) : Nil

@@ -16,6 +16,9 @@ module YouPlot2
   class DataError < Error
   end
 
+  class NoDataError < DataError
+  end
+
   class PlotError < Error
   end
 end
