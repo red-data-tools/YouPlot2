@@ -78,7 +78,8 @@ module YouPlot2
       unless exit_reason
         previous_lines = process_progressive_record(cmd, previous_lines, final: true)
         # Surface data errors when the stream ends before the first plot can be drawn.
-        create_plot(cmd) if @data && (previous_lines.zero? || !progressive_ready?(cmd))
+        raise NoDataError.new("there are no values to plot") unless @data
+        create_plot(cmd) if previous_lines.zero? || !progressive_ready?(cmd)
       end
 
       sanitize_progressive_output(previous_lines, cursor_hidden)

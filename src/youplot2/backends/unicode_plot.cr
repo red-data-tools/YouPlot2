@@ -201,7 +201,10 @@ module YouPlot2
           labels = series[x_col].map { |v| v || "" }
           values = parse_bar_values(series[y_col])
         end
-        require_values(values, "barplot")
+        unless labels.size == values.size
+          raise DataError.new("barplot labels and values must have the same length")
+        end
+        require_plot_values(values)
         {labels, values}
       end
 
@@ -494,14 +497,6 @@ module YouPlot2
       private def require_series_count(series : Array(Array(String?)), count : Int32, command : String) : Nil
         return if series.size >= count
         raise DataError.new("#{command} requires at least #{count} data series, got #{series.size}")
-      end
-
-      private def require_values(values : Array(Float64), label : String) : Nil
-        raise DataError.new("#{label} has no data values") if values.empty?
-      end
-
-      private def require_values(values : Array(Int64), label : String) : Nil
-        raise DataError.new("#{label} has no data values") if values.empty?
       end
 
       private def require_plot_values(values : Array) : Nil

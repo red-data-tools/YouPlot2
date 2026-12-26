@@ -100,3 +100,18 @@ describe "missing plot values" do
     end
   end
 end
+
+describe "empty bar series" do
+  it "reports mismatched transposed columns separately from missing data" do
+    {"x\ny,2,3\n", "x,2,3\ny\n"}.each do |input|
+      expect_raises(YouPlot2::DataError, /same length/) { render_plot("bar", input, "-T") }
+    end
+  end
+
+  {"bar", "count"}.each do |command|
+    it "reports no data for #{command} with and without progressive mode" do
+      expect_raises(YouPlot2::NoDataError) { render_plot(command, "x,y\n") }
+      expect_raises(YouPlot2::NoDataError) { render_plot(command, "x,y\n", "-p") }
+    end
+  end
+end
