@@ -10,10 +10,8 @@ module YouPlot2
       @options = Options.new
       @command = nil
       @data = nil
-      @progressive_initialized = false
       @progressive_headers = nil
       @progressive_series = [] of Array(String?)
-      @progressive_header_consumed = false
       @progressive_row_count = 0
       @progressive_current_input = nil.as(IO?)
       @progressive_pending_record = ""
@@ -220,65 +218,22 @@ module YouPlot2
     end
 
     private def progressive_update_data(row : Array(String?)) : Data?
-      init_progressive_state
-
-      return if consume_progressive_header?(row)
-
-      append_progressive_row(row)
-      progressive_data
-    end
-
-    private def init_progressive_state
-      return if @progressive_initialized
-
-      @progressive_initialized = true
-      @progressive_headers = options.headers ? [] of String : nil
-      @progressive_series = [] of Array(String?)
-      @progressive_header_consumed = false
-      @progressive_row_count = 0
-    end
-
-    private def consume_progressive_header?(row : Array(String?)) : Bool
-      return false unless options.headers
-      return false if options.transpose?
-      return false if @progressive_header_consumed
-
-      @progressive_headers = row.map { |value| value || "" }
-      @progressive_header_consumed = true
-      true
-    end
-
-    private def append_progressive_row(row : Array(String?)) : Nil
-      if options.headers && options.transpose?
-        if headers = @progressive_headers
+      if options.transpose?
+        if options.headers
+          headers = @progressive_headers ||= [] of String
           headers << (row[0]? || "")
+          @progressive_series << row[1..]
+        else
+          @progressive_series << row
         end
-        @progressive_series << row[1..]
-      elsif options.transpose?
-        @progressive_series << row
+      elsif options.headers && @progressive_headers.nil?
+        @progressive_headers = row.map { |value| value || "" }
+        return
       else
         append_progressive_columns(row)
       end
-    end
 
-    private def progressive_data : Data?
-      headers = @progressive_headers
-      series = @progressive_series
-
-      if headers
-        STDERR.puts "Headers contains empty string in it.".colorize(:magenta) if headers.any?(&.empty?)
-
-        h_size = headers.size
-        s_size = series.size
-
-        if h_size > s_size
-          raise DataError.new("the number of headers is greater than the number of data series (headers: #{h_size}, series: #{s_size})")
-        elsif h_size < s_size
-          raise DataError.new("the number of headers is less than the number of data series (headers: #{h_size}, series: #{s_size})")
-        end
-      end
-
-      Data.new(headers, series)
+      DSV.build_data(@progressive_headers, @progressive_series)
     end
 
     private def append_progressive_columns(row : Array(String?)) : Nil

@@ -15,9 +15,7 @@ module YouPlot2
 
       hdrs = get_headers(rows, headers, transpose)
       series = get_series(rows, headers, transpose)
-      validate_headers(hdrs, series)
-
-      Data.new(hdrs, series)
+      build_data(hdrs, series)
     rescue ex : CSV::Error
       raise DataError.new("failed to parse delimited input: #{ex.message}", cause: ex)
     end
@@ -26,6 +24,19 @@ module YouPlot2
       # Crystal's CSV lexer treats NUL as end of input, silently dropping later rows.
       raise DataError.new("input contains a NUL byte") if input.includes?('\0')
       CSV.parse(input, separator: delimiter).map { |row| row.map { |value| value.as(String?) } }
+    end
+
+    def build_data(headers : Array(String)?, series : Array(Array(String?))) : Data
+      if headers
+        STDERR.puts "Headers contains empty string in it.".colorize(:magenta) if headers.any?(&.empty?)
+
+        if headers.size != series.size
+          comparison = headers.size > series.size ? "greater" : "less"
+          raise DataError.new("the number of headers is #{comparison} than the number of data series (headers: #{headers.size}, series: #{series.size})")
+        end
+      end
+
+      Data.new(headers, series)
     end
 
     # Transpose arrays of (possibly) different sizes
@@ -57,24 +68,9 @@ module YouPlot2
       return Array(Array(String?)).new(rows[0].size) { [] of String? } if rows.size == 1 && !transpose
 
       if transpose
-        rows.map { |row| row[1..].map { |v| v.as(String?) } }
+        rows.map { |row| row[1..] }
       else
         transpose2(rows[1..])
-      end
-    end
-
-    private def validate_headers(headers : Array(String)?, series : Array(Array(String?))) : Nil
-      return unless headers
-
-      STDERR.puts "Headers contains empty string in it.".colorize(:magenta) if headers.any?(&.empty?)
-
-      h_size = headers.size
-      s_size = series.size
-
-      if h_size > s_size
-        raise DataError.new("the number of headers is greater than the number of data series (headers: #{h_size}, series: #{s_size})")
-      elsif h_size < s_size
-        raise DataError.new("the number of headers is less than the number of data series (headers: #{h_size}, series: #{s_size})")
       end
     end
   end

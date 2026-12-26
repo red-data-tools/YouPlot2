@@ -62,6 +62,21 @@ describe YouPlot2::Command do
     end
   end
 
+  it "uses the same header checks for batch and progressive input" do
+    {"x,y\n1,2,3\n", "x,y,z\n1,2\n"}.each do |input|
+      batch = expect_raises(YouPlot2::DataError) { render_plot("line", input) }
+      progressive = expect_raises(YouPlot2::DataError) { render_plot("line", input, "-p") }
+      progressive.message.should eq(batch.message)
+    end
+  end
+
+  it "keeps transposed series names across progressive frames" do
+    input = "x,1,2\na,3,4\nb,5,6\n"
+    frames = render_plot("lines", input, "-T", "-p").split(/\e\[\d+F/)
+    last_plot = frames.select(&.includes?('┌')).last.gsub(/\e\[[0-9;?]*[A-Za-z]/, "")
+    last_plot.strip.should eq(render_plot("lines", input, "-T").strip)
+  end
+
   it "waits for a complete quoted CSV record in progressive mode" do
     first_path = temp_command_path("csv-part-1")
     second_path = temp_command_path("csv-part-2")
