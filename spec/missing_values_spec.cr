@@ -1,25 +1,5 @@
 require "./spec_helper"
 
-private def render_plot(command : String, input : String, *options) : String
-  file = File.tempfile("youplot2-missing-values", ".csv")
-  file.print(input)
-  file.close
-
-  output = IO::Memory.new
-  arguments = [command, "-H", "-d,"]
-  arguments.concat(options)
-  arguments << file.path
-  cli = YouPlot2::Command.new(arguments)
-  cli.options.output = output
-  cli.run
-  output.to_s
-ensure
-  if file
-    file.close unless file.closed?
-    File.delete(file.path)
-  end
-end
-
 describe "missing plot values" do
   it "skips blank histogram cells but keeps real zeros and the existing NA conversion" do
     complete = "age,label\n0,a\n0,b\n20,c\n30,d\n"

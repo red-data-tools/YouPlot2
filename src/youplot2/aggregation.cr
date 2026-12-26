@@ -102,7 +102,7 @@ module YouPlot2
 
     private def classify_label(s : String) : Symbol
       return :text unless s.each_char.any?(&.ascii_number?)
-      return :numeric if s.matches?(PURE_NUMBER_PATTERN)
+      return :numeric if s.valid_encoding? && s.matches?(PURE_NUMBER_PATTERN)
 
       :mixed
     end

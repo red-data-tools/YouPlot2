@@ -12,7 +12,7 @@ module YouPlot2
       # -----------------------------------------------------------------------
       def barplot(data : Data, params : Parameters, fmt : String? = nil,
                   count : Bool = false, reverse : Bool = false) : ::UnicodePlot::Plot
-        headers = data.headers
+        headers = display_headers(data)
         series = data.series
 
         if count
@@ -57,7 +57,7 @@ module YouPlot2
       # histogram
       # -----------------------------------------------------------------------
       def histogram(data : Data, params : Parameters) : ::UnicodePlot::Plot
-        headers = data.headers
+        headers = display_headers(data)
         series = data.series
         require_series(data, 1, "histogram")
         params.title ||= headers[0] if headers
@@ -131,7 +131,7 @@ module YouPlot2
       # boxplot
       # -----------------------------------------------------------------------
       def boxplot(data : Data, params : Parameters) : ::UnicodePlot::Plot
-        headers = data.headers
+        headers = display_headers(data)
         series = data.series
         require_series(data, 1, "boxplot")
         names = headers || (1..series.size).map(&.to_s)
@@ -180,9 +180,15 @@ module YouPlot2
         end
       end
 
-      # -----------------------------------------------------------------------
-      # String → Symbol helpers (runtime conversion via case/when)
-      # -----------------------------------------------------------------------
+      # Sanitize only display text, after counting and before measuring its width.
+      private def display_text(text : String) : String
+        text.scrub('.').gsub(/\p{Cc}/, ".")
+      end
+
+      private def display_headers(data : Data) : Array(String)?
+        data.headers.try &.map { |header| display_text(header) }
+      end
+
       private alias BarValues = Array(Float64) | Array(Int64)
 
       private def prepare_bar_data(series : Array(Array(String?)),
@@ -198,7 +204,7 @@ module YouPlot2
           require_series_count(series, 2, "barplot")
           x_col, y_col = fmt == "yx" ? {1, 0} : {0, 1}
           params.title ||= headers[y_col] if headers
-          labels = series[x_col].map { |v| v || "" }
+          labels = series[x_col].map { |v| display_text(v.to_s) }
           values = parse_bar_values(series[y_col])
         end
         unless labels.size == values.size
@@ -217,11 +223,12 @@ module YouPlot2
       end
 
       private def integer_literal?(value : String?) : Bool
-        value.to_s.strip.matches?(/\A[+-]?\d+\z/)
+        return false unless value && value.valid_encoding?
+        value.strip.matches?(/\A[+-]?\d+\z/)
       end
 
       private def line_single(data : Data, params : Parameters) : ::UnicodePlot::Plot
-        headers = data.headers
+        headers = display_headers(data)
         require_series(data, 1, "lineplot")
         params.ylabel ||= headers[0] if headers
         x, y = present_points(nil, data.series[0])
@@ -230,7 +237,7 @@ module YouPlot2
       end
 
       private def line_multi(data : Data, params : Parameters, fmt : String?) : ::UnicodePlot::Plot
-        headers = data.headers
+        headers = display_headers(data)
         require_series(data, 2, "lineplot")
         validate_yx_format(fmt, "lineplot")
         x_col, y_col = fmt == "yx" ? {1, 0} : {0, 1}
@@ -365,7 +372,7 @@ module YouPlot2
 
       private def plot_xyy(data : Data, method1 : Symbol,
                            params : Parameters) : ::UnicodePlot::Plot
-        headers = data.headers
+        headers = display_headers(data)
         params.xlabel ||= headers[0] if headers
         x_positions = data.series[0].map { |value| present_value(value) }
         series = data.series[1..].map_with_index do |column, i|
@@ -378,7 +385,7 @@ module YouPlot2
 
       private def plot_xyxy(data : Data, method1 : Symbol,
                             params : Parameters) : ::UnicodePlot::Plot
-        headers = data.headers
+        headers = display_headers(data)
         series = data.series.each_slice(2).map_with_index do |(x_column, y_column), i|
           x_positions = x_column.map { |value| present_value(value) }
           x, y = present_points(x_positions, y_column)
