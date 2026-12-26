@@ -1,5 +1,4 @@
 require "unicode_plot"
-require "colorize"
 
 module YouPlot2
   module Backends
@@ -23,33 +22,11 @@ module YouPlot2
 
         labels, values = prepare_bar_data(series, headers, fmt, params)
 
-        if symbol = symbol_chars(params.symbol)
-          ::UnicodePlot.barplot(
-            labels, values,
-            title: params.title || "",
-            width: params.width,
-            xlabel: params.xlabel || "",
-            border: to_border(params.border, :barplot),
-            margin: params.margin || 3,
-            padding: params.padding || 1,
-            labels: params.labels != false,
-            color: resolve_color(params.color, :green),
-            xscale: to_xscale(params.xscale),
-            symbols: symbol,
-          )
+        options = plot_options(params, to_border(params.border, :barplot)).merge(xscale: to_xscale(params.xscale))
+        if symbol = params.symbol.try(&.[0]?)
+          ::UnicodePlot.barplot(labels, values, **options, symbols: [symbol])
         else
-          ::UnicodePlot.barplot(
-            labels, values,
-            title: params.title || "",
-            width: params.width,
-            xlabel: params.xlabel || "",
-            border: to_border(params.border, :barplot),
-            margin: params.margin || 3,
-            padding: params.padding || 1,
-            labels: params.labels != false,
-            color: resolve_color(params.color, :green),
-            xscale: to_xscale(params.xscale),
-          )
+          ::UnicodePlot.barplot(labels, values, **options)
         end
       end
 
@@ -64,35 +41,12 @@ module YouPlot2
         values = series[0].compact_map { |value| present_value(value) }
         require_plot_values(values)
 
-        if symbol = symbol_chars(params.symbol)
-          ::UnicodePlot.histogram(
-            values,
-            title: params.title || "",
-            width: params.width,
-            xlabel: params.xlabel || "",
-            border: to_border(params.border, :barplot),
-            margin: params.margin || 3,
-            padding: params.padding || 1,
-            labels: params.labels != false,
-            color: resolve_color_sym(params.color, :green),
-            nbins: params.nbins,
-            closed: to_closed(params.closed),
-            symbols: symbol,
-          )
+        options = plot_options(params, to_border(params.border, :barplot)).merge(
+          nbins: params.nbins, closed: to_closed(params.closed))
+        if symbol = params.symbol.try(&.[0]?)
+          ::UnicodePlot.histogram(values, **options, symbols: [symbol])
         else
-          ::UnicodePlot.histogram(
-            values,
-            title: params.title || "",
-            width: params.width,
-            xlabel: params.xlabel || "",
-            border: to_border(params.border, :barplot),
-            margin: params.margin || 3,
-            padding: params.padding || 1,
-            labels: params.labels != false,
-            color: resolve_color_sym(params.color, :green),
-            nbins: params.nbins,
-            closed: to_closed(params.closed),
-          )
+          ::UnicodePlot.histogram(values, **options)
         end
       end
 
@@ -107,7 +61,6 @@ module YouPlot2
       # lineplots (multiple series)
       # -----------------------------------------------------------------------
       def lines(data : Data, params : Parameters, fmt : String = "xyy") : ::UnicodePlot::Plot
-        check_series_size(data, fmt)
         plot_fmt(data, fmt, :lineplot, params)
       end
 
@@ -115,7 +68,6 @@ module YouPlot2
       # scatter
       # -----------------------------------------------------------------------
       def scatter(data : Data, params : Parameters, fmt : String = "xyy") : ::UnicodePlot::Plot
-        check_series_size(data, fmt)
         plot_fmt(data, fmt, :scatterplot, params)
       end
 
@@ -123,7 +75,6 @@ module YouPlot2
       # density
       # -----------------------------------------------------------------------
       def density(data : Data, params : Parameters, fmt : String = "xyy") : ::UnicodePlot::Plot
-        check_series_size(data, fmt)
         plot_fmt(data, fmt, :densityplot, params)
       end
 
@@ -141,18 +92,21 @@ module YouPlot2
         end
         require_plot_values(boxes)
 
-        ::UnicodePlot.boxplot(
-          boxes.map(&.[0]), boxes.map(&.[1]),
-          title: params.title || "",
-          xlabel: params.xlabel || "",
-          border: to_border(params.border, :corners),
-          margin: params.margin || 3,
+        ::UnicodePlot.boxplot(boxes.map(&.[0]), boxes.map(&.[1]),
+          **plot_options(params, to_border(params.border, :corners)), xlim: params.xlim || {0.0, 0.0})
+      end
+
+      private def plot_options(params : Parameters, border : Symbol, default_color : Symbol = :green)
+        {
+          title:   params.title || "",
+          width:   params.width,
+          xlabel:  params.xlabel || "",
+          border:  border,
+          margin:  params.margin || 3,
           padding: params.padding || 1,
-          labels: params.labels != false,
-          xlim: params.xlim || {0.0, 0.0},
-          width: params.width,
-          color: resolve_color(params.color, :green),
-        )
+          labels:  params.labels != false,
+          color:   resolve_color(params.color, default_color),
+        }
       end
 
       # -----------------------------------------------------------------------
@@ -164,7 +118,7 @@ module YouPlot2
 
         String.build do |io|
           names.each do |name|
-            color = ::UnicodePlot.ansi_color(to_color_sym(name, :green))
+            color = ::UnicodePlot.ansi_color(to_color_sym(name))
             io << ::UnicodePlot.ansi_fg_escape(color) << name
             io << "\t  ●" unless color_names
             io << "\e[0m\t"
@@ -315,17 +269,13 @@ module YouPlot2
             b = c[5, 2].to_i(16)
             ::UnicodePlot.ansi_color(r, g, b)
           else
-            to_color_sym(c, default)
+            to_color_sym(c)
           end
         else default
         end
       end
 
-      private def resolve_color_sym(color : (String | UInt32)?, default : Symbol) : Symbol | UInt32
-        resolve_color(color, default)
-      end
-
-      private def to_color_sym(s : String, default : Symbol) : Symbol
+      private def to_color_sym(s : String) : Symbol
         return :auto if s == "auto"
         return :normal if {"normal", "default", "nothing"}.includes?(s)
         return :dark_gray if {"gray", "light_black"}.includes?(s)
@@ -334,13 +284,6 @@ module YouPlot2
         end
 
         raise UsageError.new("unknown color #{s.inspect}")
-      end
-
-      private def symbol_chars(sym : String?) : Array(Char)?
-        return unless sym
-
-        chars = sym.chars
-        chars.empty? ? nil : [chars.first]
       end
 
       private def check_series_size(data : Data, fmt : String)
@@ -360,6 +303,7 @@ module YouPlot2
 
       private def plot_fmt(data : Data, fmt : String, method1 : Symbol,
                            params : Parameters) : ::UnicodePlot::Plot
+        check_series_size(data, fmt)
         case fmt
         when "xyy"  then plot_xyy(data, method1, params)
         when "xyxy" then plot_xyxy(data, method1, params)
@@ -445,37 +389,17 @@ module YouPlot2
                             name : String) : ::UnicodePlot::Plot
         border = to_border(params.border, :solid)
         canvas = to_canvas(params.canvas)
-        title = params.title || ""
-        xlabel = params.xlabel || ""
-        ylabel = params.ylabel || ""
-        margin = params.margin || 3
-        padding = params.padding || 1
-        labels = params.labels != false
-        color = resolve_color(params.color, :auto)
+        options = plot_options(params, border, :auto).merge(
+          height: params.height, ylabel: params.ylabel || "", xlim: xlim, ylim: ylim, name: name)
         grid = params.grid != false
 
         case method1
         when :lineplot
-          ::UnicodePlot.lineplot(x, y,
-            title: title, width: params.width, height: params.height,
-            xlabel: xlabel, ylabel: ylabel,
-            border: border, margin: margin, padding: padding,
-            labels: labels, color: color, canvas: canvas,
-            xlim: xlim, ylim: ylim, grid: grid, name: name)
+          ::UnicodePlot.lineplot(x, y, **options, canvas: canvas, grid: grid)
         when :scatterplot
-          ::UnicodePlot.scatterplot(x, y,
-            title: title, width: params.width, height: params.height,
-            xlabel: xlabel, ylabel: ylabel,
-            border: border, margin: margin, padding: padding,
-            labels: labels, color: color, canvas: canvas,
-            xlim: xlim, ylim: ylim, grid: grid, name: name)
+          ::UnicodePlot.scatterplot(x, y, **options, canvas: canvas, grid: grid)
         when :densityplot
-          ::UnicodePlot.densityplot(x, y,
-            title: title, width: params.width, height: params.height,
-            xlabel: xlabel, ylabel: ylabel,
-            border: border, margin: margin, padding: padding,
-            labels: labels, color: color,
-            xlim: xlim, ylim: ylim, name: name)
+          ::UnicodePlot.densityplot(x, y, **options)
         else
           raise PlotError.new("unknown plot method #{method1}")
         end
