@@ -146,3 +146,15 @@ describe YouPlot2::Parser do
     parser.input_files.should eq(["input.csv"])
   end
 end
+
+describe "plot height" do
+  it "rejects explicit heights before or after commands with data-dependent height" do
+    %w[bar barplot count c hist histogram box boxplot].each do |cmd|
+      [[cmd, "-h", "5"], ["--height", "5", cmd]].each do |args|
+        expect_raises(YouPlot2::UsageError, /--height/) do
+          YouPlot2::Parser.new(args, YouPlot2::Parameters.new, YouPlot2::Options.new).parse
+        end
+      end
+    end
+  end
+end

@@ -26,6 +26,10 @@ module YouPlot2
       @opt.parse(@argv)
       @input_files = @argv.dup if @input_files.empty?
 
+      if @params.height && height_from_data?
+        raise UsageError.new("#{@command} does not support -h/--height. Height is determined by the data.")
+      end
+
       # A non-option token without a recognized sub-command is treated
       # as an unknown command to keep compatibility with previous behavior.
       if @command.nil? && (arg = @input_files.first?) && arg !~ /^-/
@@ -84,6 +88,10 @@ module YouPlot2
       end
     end
 
+    private def height_from_data? : Bool
+      @command.in?("bar", "barplot", "count", "c", "hist", "histogram", "box", "boxplot")
+    end
+
     private def add_common_options(opt : OptionParser)
       opt.on("-O", "--pass [FILE]",
         "pass input to stdout or FILE for pipeline use") do |v|
@@ -124,7 +132,8 @@ module YouPlot2
         @params.width = parse_int_option("--width", v, min: 1)
       end
 
-      opt.on("-h", "--height INT", "number of rows") do |v|
+      height_help = height_from_data? ? "not supported (height is determined by the data)" : "number of rows"
+      opt.on("-h", "--height INT", height_help) do |v|
         @params.height = parse_int_option("--height", v, min: 1)
       end
 
