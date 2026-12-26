@@ -7,8 +7,7 @@ module YouPlot2
     extend self
 
     def parse(input : String, delimiter : Char, headers : Bool?, transpose : Bool) : Data
-      raw = CSV.parse(input, separator: delimiter)
-      rows : Array(Array(String?)) = raw.map { |row| row.map { |v| v.as(String?) } }
+      rows = parse_rows(input, delimiter)
 
       # Remove blank rows
       rows.reject! { |row| row.empty? || row.all?(Nil) }
@@ -21,6 +20,12 @@ module YouPlot2
       Data.new(hdrs, series)
     rescue ex : CSV::Error
       raise DataError.new("failed to parse delimited input: #{ex.message}", cause: ex)
+    end
+
+    def parse_rows(input : String, delimiter : Char) : Array(Array(String?))
+      # Crystal's CSV lexer treats NUL as end of input, silently dropping later rows.
+      raise DataError.new("input contains a NUL byte") if input.includes?('\0')
+      CSV.parse(input, separator: delimiter).map { |row| row.map { |value| value.as(String?) } }
     end
 
     # Transpose arrays of (possibly) different sizes

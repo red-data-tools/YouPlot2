@@ -53,4 +53,10 @@ describe "plot text from input" do
   it "treats an invalid UTF-8 bar value like other non-numeric values" do
     render_plot("bar", "x,y\nA,2\x85\n").should eq(render_plot("bar", "x,y\nA,NA\n"))
   end
+
+  it "rejects NUL bytes instead of silently truncating CSV input" do
+    input = "item,value\nA,1\0\nB,2\n"
+    expect_raises(YouPlot2::DataError, /NUL/) { render_plot("bar", input) }
+    expect_raises(YouPlot2::DataError, /NUL/) { render_plot("bar", input, "-p") }
+  end
 end

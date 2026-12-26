@@ -206,8 +206,7 @@ module YouPlot2
     end
 
     private def parse_progressive_rows(input : String, final : Bool) : Array(Array(String?))?
-      rows = CSV.parse(input, separator: options.delimiter)
-      rows.map { |row| row.map { |value| value.as(String?) } }
+      DSV.parse_rows(input, options.delimiter)
     rescue ex : CSV::Error
       return if !final && ex.message.to_s.starts_with?("Unclosed quote")
       raise DataError.new("failed to parse progressive input row: #{ex.message}", cause: ex)
