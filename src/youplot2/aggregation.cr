@@ -27,12 +27,12 @@ module YouPlot2
       b_kind = classify_label(b)
 
       # Fast path: text-only labels.
-      return compare_strings(a, b) if a_kind == :text && b_kind == :text
+      return a <=> b if a_kind == :text && b_kind == :text
 
       # Fast path: pure numeric labels.
       if a_kind == :numeric && b_kind == :numeric
         r = compare_decimal_strings(a, b)
-        return r == 0 ? compare_strings(a, b) : r
+        return r == 0 ? (a <=> b) : r
       end
 
       # Fallback: mixed labels (e.g. chr2 vs chr10).
@@ -53,21 +53,13 @@ module YouPlot2
         r = if kind_a == :num && kind_b == :num
               compare_integer_strings(token_a, token_b)
             else
-              compare_strings(token_a, token_b)
+              token_a <=> token_b
             end
 
         return r unless r == 0
       end
 
-      compare_strings(a, b)
-    end
-
-    private def compare_strings(a : String, b : String) : Int32
-      if r = a <=> b
-        r
-      else
-        0
-      end
+      a <=> b
     end
 
     private def compare_decimal_strings(a : String, b : String) : Int32
@@ -76,7 +68,7 @@ module YouPlot2
       return a_negative ? -1 : 1 if a_negative != b_negative
 
       result = a_integer.size <=> b_integer.size
-      result = compare_strings(a_integer, b_integer) if result == 0
+      result = a_integer <=> b_integer if result == 0
       if result == 0
         max_digits = Math.max(a_fraction.size, b_fraction.size)
         (0...max_digits).each do |i|
@@ -113,24 +105,15 @@ module YouPlot2
       tokens = [] of NaturalToken
       buffer = ""
       current_kind = :text
-      first = true
 
       s.each_char do |char|
         kind = char.ascii_number? ? :num : :text
-        if first
+        if kind != current_kind
+          tokens << {current_kind, buffer} unless buffer.empty?
+          buffer = ""
           current_kind = kind
-          buffer = char.to_s
-          first = false
-          next
         end
-
-        if kind == current_kind
-          buffer += char
-        else
-          tokens << {current_kind, buffer}
-          current_kind = kind
-          buffer = char.to_s
-        end
+        buffer += char
       end
 
       tokens << {current_kind, buffer}
@@ -146,10 +129,10 @@ module YouPlot2
       r = aa.size <=> bb.size
       return r unless r == 0
 
-      r = compare_strings(aa, bb)
+      r = aa <=> bb
       return r unless r == 0
 
-      compare_strings(a, b)
+      a <=> b
     end
   end
 end

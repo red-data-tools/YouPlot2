@@ -15,7 +15,7 @@ module YouPlot2
         series = data.series
 
         if count
-          require_series(data, 1, "count")
+          require_series_count(series, 1, "count")
           series = YouPlot2::Aggregation.count_values(series[0], reverse: reverse)
           params.title ||= headers[0] if headers
         end
@@ -36,7 +36,7 @@ module YouPlot2
       def histogram(data : Data, params : Parameters) : ::UnicodePlot::Plot
         headers = display_headers(data)
         series = data.series
-        require_series(data, 1, "histogram")
+        require_series_count(series, 1, "histogram")
         params.title ||= headers[0] if headers
         values = series[0].compact_map { |value| present_value(value) }
         require_plot_values(values)
@@ -84,7 +84,7 @@ module YouPlot2
       def boxplot(data : Data, params : Parameters) : ::UnicodePlot::Plot
         headers = display_headers(data)
         series = data.series
-        require_series(data, 1, "boxplot")
+        require_series_count(series, 1, "boxplot")
         names = headers || (1..series.size).map(&.to_s)
         boxes = series.zip(names).compact_map do |(column, name)|
           values = column.compact_map { |value| present_value(value) }
@@ -183,7 +183,6 @@ module YouPlot2
 
       private def line_single(data : Data, params : Parameters) : ::UnicodePlot::Plot
         headers = display_headers(data)
-        require_series(data, 1, "lineplot")
         params.ylabel ||= headers[0] if headers
         x, y = present_points(nil, data.series[0])
         require_plot_values(y)
@@ -192,7 +191,7 @@ module YouPlot2
 
       private def line_multi(data : Data, params : Parameters, fmt : String?) : ::UnicodePlot::Plot
         headers = display_headers(data)
-        require_series(data, 2, "lineplot")
+        require_series_count(data.series, 2, "lineplot")
         validate_yx_format(fmt, "lineplot")
         x_col, y_col = fmt == "yx" ? {1, 0} : {0, 1}
         if headers
@@ -419,10 +418,6 @@ module YouPlot2
         else
           raise PlotError.new("unknown plot update method #{method1}")
         end
-      end
-
-      private def require_series(data : Data, count : Int32, command : String) : Nil
-        require_series_count(data.series, count, command)
       end
 
       private def require_series_count(series : Array(Array(String?)), count : Int32, command : String) : Nil

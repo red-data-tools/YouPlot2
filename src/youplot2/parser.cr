@@ -7,16 +7,15 @@ module YouPlot2
     getter command : String?
     getter input_files : Array(String)
 
-    @command_help : String?
+    @command_options : OptionRegistrar?
     @executable_name : String
 
     def initialize(@argv : Array(String),
                    @params : Parameters,
                    @options : Options)
       @opt = OptionParser.new
-      @executable_name = Path[PROGRAM_NAME].basename.to_s
+      @executable_name = Path[PROGRAM_NAME].basename
       @command = nil
-      @command_help = nil
       @input_files = [] of String
 
       setup
@@ -24,7 +23,6 @@ module YouPlot2
 
     def parse
       @opt.parse(@argv)
-      @input_files = @argv.dup if @input_files.empty?
 
       if @params.height && height_from_data?
         raise UsageError.new("#{@command} does not support -h/--height. Height is determined by the data.")
@@ -77,9 +75,6 @@ module YouPlot2
     end
 
     private def setup
-      @opt.banner = main_help
-      @opt.summary_width = 23
-
       add_common_options(@opt)
       add_subcommands
 
@@ -206,8 +201,7 @@ module YouPlot2
 
     private def set_subcommand(cmd : String, options : OptionRegistrar)
       @command = cmd
-      @opt.banner = "\nUsage: #{@executable_name} #{cmd} [options] [FILE ...]\n\nOptions for #{cmd}:"
-      @command_help = help_for_command(cmd, options)
+      @command_options = options
       options.call(@opt)
     end
 
@@ -239,8 +233,8 @@ module YouPlot2
 
     private def add_help_option(opt : OptionParser)
       opt.on("--help", "print help") do
-        if help = @command_help
-          puts help
+        if (cmd = @command) && (options = @command_options)
+          puts help_for_command(cmd, options)
         else
           show_main_help
         end
@@ -401,12 +395,10 @@ module YouPlot2
       char
     end
 
-    private def parse_int_option(option : String, value : String, min : Int32? = nil) : Int32
+    private def parse_int_option(option : String, value : String, *, min : Int32) : Int32
       parsed = value.to_i?
       raise UsageError.new("#{option} must be an integer, got #{value.inspect}") unless parsed
-      if lower = min
-        raise UsageError.new("#{option} must be at least #{lower}, got #{parsed}") if parsed < lower
-      end
+      raise UsageError.new("#{option} must be at least #{min}, got #{parsed}") if parsed < min
       parsed
     end
 
@@ -424,7 +416,7 @@ module YouPlot2
       {lower, upper}
     end
 
-    private def parse_color(value : String) : String | UInt32
+    private def parse_color(value : String) : String
       if value.matches?(/\A[0-9]+\z/)
         index = value.to_i?
         unless index && 0 <= index <= 255

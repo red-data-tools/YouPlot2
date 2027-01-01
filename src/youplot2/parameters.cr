@@ -20,8 +20,5 @@ module YouPlot2
     property ylim : Tuple(Float64, Float64)?
     property grid : Bool?
     property name : String?
-
-    def initialize
-    end
   end
 end

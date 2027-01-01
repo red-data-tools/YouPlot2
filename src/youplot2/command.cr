@@ -12,7 +12,6 @@ module YouPlot2
       @data = nil
       @progressive_headers = nil
       @progressive_series = [] of Array(String?)
-      @progressive_row_count = 0
       @progressive_current_input = nil.as(IO?)
       @progressive_pending_record = ""
     end
@@ -23,14 +22,13 @@ module YouPlot2
       parser = Parser.new(@argv, @params, @options)
       parser.parse
 
-      @command = parser.command
-      cmd = @command
+      cmd = @command = parser.command
       input_files = parser.input_files
 
       if cmd.nil?
         parser.show_main_help(STDERR)
-      elsif ["colors", "color", "colours", "colour"].includes?(cmd)
-        output_colors
+      elsif cmd.in?("colors", "color", "colours", "colour")
+        output_io.print(Backends::UnicodePlot.colors(options.color_names?))
       elsif options.progressive?
         process_progressive_input(input_files, cmd)
       else
@@ -105,14 +103,13 @@ module YouPlot2
         create_plot(cmd) if previous_lines.zero? || !progressive_ready?(cmd)
       end
 
-      sanitize_progressive_output(previous_lines, cursor_hidden)
+      sanitize_progressive_output(previous_lines)
       cursor_hidden = false
       if reason = exit_reason
         exit progressive_exit_code(reason)
       end
     ensure
-      sanitize_progressive_output(previous_lines || 0, cursor_hidden) if cursor_hidden
-      @progressive_current_input = nil
+      sanitize_progressive_output(previous_lines || 0) if cursor_hidden
       Process.restore_interrupts!
     end
 
@@ -220,15 +217,14 @@ module YouPlot2
       previous_lines
     end
 
-    private def sanitize_progressive_output(previous_lines : Int32, cursor_hidden : Bool) : Nil
+    private def sanitize_progressive_output(previous_lines : Int32) : Nil
       return if options.output.closed?
 
-      if previous_lines > 0
-        output_io.print "\e[#{previous_lines}E"
-      end
-      output_io.print "\e[0J"
-      output_io.print "\e[?25h" if cursor_hidden
-      output_io.flush
+      io = output_io
+      io.print "\e[#{previous_lines}E" if previous_lines > 0
+      io.print "\e[0J"
+      io.print "\e[?25h"
+      io.flush
     end
 
     private def parse_progressive_rows(input : String, final : Bool) : Array(Array(String?))?
@@ -266,16 +262,15 @@ module YouPlot2
 
     private def append_progressive_columns(row : Array(String?)) : Nil
       if row.size > @progressive_series.size
+        previous_rows = @progressive_series.first?.try(&.size) || 0
         (@progressive_series.size...row.size).each do
-          @progressive_series << Array(String?).new(@progressive_row_count, nil)
+          @progressive_series << Array(String?).new(previous_rows, nil)
         end
       end
 
       @progressive_series.each_with_index do |series, i|
         series << row[i]?
       end
-
-      @progressive_row_count += 1
     end
 
     private def create_plot(cmd : String) : ::UnicodePlot::Plot
@@ -302,10 +297,6 @@ module YouPlot2
       else
         raise UsageError.new("unrecognized command '#{cmd}'")
       end
-    end
-
-    private def output_colors
-      output_io.print(Backends::UnicodePlot.colors(options.color_names?))
     end
 
     private def data! : Data
@@ -350,22 +341,24 @@ module YouPlot2
     end
 
     private def output_plot(plot : ::UnicodePlot::Plot)
-      ::UnicodePlot.show_plot(output_io, plot)
-      output_io.puts
+      io = output_io
+      ::UnicodePlot.show_plot(io, plot)
+      io.puts
     end
 
     private def output_plot_progressive(plot : ::UnicodePlot::Plot) : Int32
+      io = output_io
       buffer = IO::Memory.new
-      ::UnicodePlot.show_plot(buffer, plot, use_color: output_io.tty?)
+      ::UnicodePlot.show_plot(buffer, plot, use_color: io.tty?)
       lines = buffer.to_s.lines
 
       lines.each do |line|
-        output_io.print line.chomp
-        output_io.print "\e[0K"
-        output_io.puts
+        io.print line.chomp
+        io.print "\e[0K"
+        io.puts
       end
-      output_io.print "\e[0J"
-      output_io.flush
+      io.print "\e[0J"
+      io.flush
 
       lines.size
     end

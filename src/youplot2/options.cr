@@ -18,8 +18,5 @@ module YouPlot2
     property? reverse : Bool = false
     property? color_names : Bool = false
     property? debug : Bool = false
-
-    def initialize
-    end
   end
 end
