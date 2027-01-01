@@ -156,6 +156,39 @@ describe YouPlot2::Command do
     end
   end
 
+  {"batch", "progressive"}.each do |mode|
+    it "separates files without a trailing newline in #{mode} mode" do
+      first_path = temp_command_path("boundary-first")
+      empty_path = temp_command_path("boundary-empty")
+      last_path = temp_command_path("boundary-last")
+      pass_path = temp_command_path("boundary-pass")
+      first = "label,value\r\nfirst,2"
+      last = "second,4"
+      combined = "#{first}\n#{last}"
+
+      begin
+        File.write(first_path, first)
+        File.write(empty_path, "")
+        File.write(last_path, last)
+        args = ["bar", "-H", "-d,", "--pass", pass_path, first_path, empty_path, last_path]
+        args << "-p" if mode == "progressive"
+        command = YouPlot2::Command.new(args)
+        output = IO::Memory.new
+        command.options.output = output
+        command.run
+
+        command.data.try(&.series).should eq([["first", "second"], ["2", "4"]])
+        expected = mode == "progressive" ? render_plot("bar", combined, "-p") : render_plot("bar", combined)
+        output.to_s.should eq(expected)
+        File.read(pass_path).should eq(first + last)
+      ensure
+        [first_path, empty_path, last_path, pass_path].each do |path|
+          File.delete(path) if File.exists?(path)
+        end
+      end
+    end
+  end
+
   it "reads the input before opening --pass FILE" do
     input_path = temp_command_path("pass-input")
     output_path = temp_command_path("pass-output")

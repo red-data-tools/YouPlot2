@@ -34,18 +34,16 @@ module YouPlot2
       elsif options.progressive?
         process_progressive_input(input_files, cmd)
       else
-        # Multiple files are treated as one continuous stream for a single plot.
-        input = read_all_input(input_files)
-        process_input(input, cmd)
+        process_input(read_inputs(input_files), cmd)
       end
       completed = true
     ensure
       finalize_streams(suppress_errors: !completed)
     end
 
-    private def process_input(input : String, cmd : String)
-      output_data(input)
-      @data = DSV.parse(input, options.delimiter, options.headers, options.transpose?)
+    private def process_input(inputs : Array(String), cmd : String)
+      inputs.each { |input| output_data(input) }
+      @data = DSV.parse(join_inputs(inputs), options.delimiter, options.headers, options.transpose?)
 
       STDERR.puts @data.inspect if options.debug?
 
@@ -162,8 +160,8 @@ module YouPlot2
 
     private def process_progressive_line(input : String, cmd : String, previous_lines : Int32) : Int32
       output_data(input)
+      @progressive_pending_record += '\n' if needs_file_separator?(@progressive_pending_record, input)
       @progressive_pending_record += input
-      return previous_lines unless input.ends_with?('\n') || input.ends_with?('\r')
       process_progressive_record(cmd, previous_lines)
     end
 
@@ -290,14 +288,32 @@ module YouPlot2
       raise InputError.new("failed to read #{path.inspect}: #{ex.message}", cause: ex)
     end
 
-    private def read_all_input(input_files : Array(String)) : String
-      return STDIN.gets_to_end if input_files.empty?
+    private def read_inputs(input_files : Array(String)) : Array(String)
+      return [STDIN.gets_to_end] if input_files.empty?
 
+      input_files.map { |path| read_input_file(path) }
+    end
+
+    private def join_inputs(inputs : Array(String)) : String
+      return inputs.first if inputs.size == 1
+
+      # Parse multiple files as one dataset, with a line break at each file boundary.
       String.build do |io|
-        input_files.each do |path|
-          io << read_input_file(path)
+        previous = ""
+        inputs.each do |input|
+          next if input.empty?
+
+          io << '\n' if needs_file_separator?(previous, input)
+          io << input
+          previous = input
         end
       end
+    end
+
+    private def needs_file_separator?(previous : String, following : String) : Bool
+      return false if previous.empty? || previous.ends_with?('\n') || previous.ends_with?('\r')
+
+      !following.starts_with?('\n') && !following.starts_with?('\r')
     end
 
     private def output_data(input : String)
