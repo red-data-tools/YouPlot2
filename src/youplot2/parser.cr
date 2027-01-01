@@ -276,6 +276,7 @@ module YouPlot2
     private def add_histogram_commands
       add_commands(["histogram", "hist"], "draw a horizontal histogram") do |opt|
         add_symbol(opt)
+        add_xscale(opt)
         opt.on("--closed STR", "side of intervals to close [left]") do |v|
           @params.closed = v
         end

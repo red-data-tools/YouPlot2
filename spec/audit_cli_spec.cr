@@ -41,4 +41,20 @@ describe "audit CLI rendering" do
     plot = YouPlot2::Backends::UnicodePlot.barplot(data, YouPlot2::Parameters.new)
     plot.graphics.as(::UnicodePlot::BarplotGraphics).bars.size.should eq(3)
   end
+
+  {"hist", "histogram"}.each do |command|
+    it "scales #{command} frequencies while keeping bin boundaries and counts" do
+      input = "sample\n" + "1\n" * 10 + "100\n" * 100
+      linear = render_plot(command, input, "--nbins", "2", "--symbol", "#")
+      scaled = render_plot(command, input, "--nbins", "2", "--symbol", "#", "--xscale", "log10")
+      bin_and_count = /(\[[^\n]+\)) +┤#* +(\d+)/
+      linear_bins = linear.scan(bin_and_count).map { |match| {match[1], match[2]} }
+      scaled_bins = scaled.scan(bin_and_count).map { |match| {match[1], match[2]} }
+
+      scaled.should contain("Frequency [log10]")
+      linear_bins.map(&.[1]).should eq(["10", "0", "100"])
+      scaled_bins.should eq(linear_bins)
+      scaled.count('#').should be > linear.count('#')
+    end
+  end
 end

@@ -42,7 +42,7 @@ module YouPlot2
         require_plot_values(values)
 
         options = plot_options(params, to_border(params.border, :barplot)).merge(
-          nbins: params.nbins, closed: to_closed(params.closed))
+          nbins: params.nbins, closed: to_closed(params.closed), xscale: to_xscale(params.xscale))
         if symbol = params.symbol.try(&.[0]?)
           ::UnicodePlot.histogram(values, **options, symbols: [symbol])
         else
