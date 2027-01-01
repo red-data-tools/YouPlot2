@@ -195,7 +195,7 @@ describe YouPlot2::Command do
       File.write(empty_path, "")
       stderr = IO::Memory.new
       YouPlot2.run(["line", empty_path, missing_path], stderr: stderr).should eq(1)
-      stderr.to_s.should contain(missing_path)
+      stderr.to_s.should contain(missing_path.inspect)
       stderr.to_s.should contain("no data rows")
     ensure
       File.delete(empty_path) if File.exists?(empty_path)
