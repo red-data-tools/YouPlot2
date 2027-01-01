@@ -64,12 +64,17 @@ module YouPlot2
             scatter    s             draw a scatter plot
             density    d             draw a density plot
             boxplot    box           draw a horizontal boxplot
-            count      c             draw a barplot based on the number of occurrences
+            count      c             plot the frequency of each value
             colors     color         show the list of available colors
 
         General options:
-            --help                   print command specific help menu
+            --help                   show help (use COMMAND --help for options)
             --version                print the version of YouPlot2
+
+        Examples:
+            seq 100 | #{@executable_name} hist
+            #{@executable_name} scatter -H data.tsv
+            #{@executable_name} line -d , data.csv
         \n
         BANNER
     end
@@ -97,7 +102,8 @@ module YouPlot2
       end
 
       opt.on("-o", "--output [FILE]",
-        "write plot to stdout or FILE (default: stderr)") do |v|
+        "write plot to FILE or stdout if FILE is omitted\n" \
+        "(default without --output: stderr)") do |v|
         set_output_target(v)
       end
 
@@ -110,7 +116,7 @@ module YouPlot2
         @options.headers = true
       end
 
-      opt.on("--combine", "combine files into one plot with a single header row, if present") do
+      opt.on("--combine", "combine files into one plot\nread only one header row with --headers") do
         @options.combine = true
       end
 
@@ -139,7 +145,9 @@ module YouPlot2
         @params.height = parse_int_option("--height", v, min: 1)
       end
 
-      opt.on("-b", "--border STR", "bounding box style") do |v|
+      opt.on("-b", "--border STR",
+        "border style (solid, corners, barplot, bold,\n" \
+        "double, ascii, dotted, none)") do |v|
         @params.border = v
       end
 
@@ -259,70 +267,70 @@ module YouPlot2
 
     private def add_barplot_commands
       add_commands(["barplot", "bar"], "draw a horizontal barplot") do |opt|
-        add_symbol(opt)
         add_fmt_yx(opt)
         add_xscale(opt)
+        add_symbol(opt)
       end
     end
 
     private def add_count_commands
       add_commands(["count", "c"], "draw a barplot based on occurrences") do |opt|
         opt.on("-r", "--reverse", "reverse order") { @options.reverse = true }
-        add_symbol(opt)
         add_xscale(opt)
+        add_symbol(opt)
       end
     end
 
     private def add_histogram_commands
       add_commands(["histogram", "hist"], "draw a horizontal histogram") do |opt|
-        add_symbol(opt)
-        add_xscale(opt)
-        opt.on("--closed STR", "side of intervals to close [left]") do |v|
-          @params.closed = v
-        end
         opt.on("-n", "--nbins INT", "approximate number of bins") do |v|
           @params.nbins = parse_int_option("--nbins", v, min: 1)
         end
+        opt.on("--closed STR", "closed side of intervals (left [default], right)") do |v|
+          @params.closed = v
+        end
+        add_xscale(opt)
+        add_symbol(opt)
       end
     end
 
     private def add_line_commands
       add_commands(["lineplot", "line", "l"], "draw a line chart") do |opt|
-        add_canvas(opt)
-        add_grid(opt)
-        add_fmt_yx(opt)
-        add_ylim(opt)
         add_xlim(opt)
+        add_ylim(opt)
+        add_fmt_yx(opt)
+        add_grid(opt)
+        add_canvas(opt)
       end
     end
 
     private def add_lines_commands
       add_commands(["lineplots", "lines", "ls"], "draw a line chart with multiple series") do |opt|
-        add_canvas(opt)
-        add_grid(opt)
-        add_fmt_xyxy(opt)
-        add_ylim(opt)
         add_xlim(opt)
+        add_ylim(opt)
+        add_fmt_xyxy(opt)
+        add_grid(opt)
+        add_canvas(opt)
       end
     end
 
     private def add_scatter_commands
       add_commands(["scatter", "s"], "draw a scatter plot") do |opt|
-        add_canvas(opt)
-        add_grid(opt)
-        add_fmt_xyxy(opt)
-        add_ylim(opt)
         add_xlim(opt)
+        add_ylim(opt)
+        add_fmt_xyxy(opt)
+        add_grid(opt)
+        add_canvas(opt)
       end
     end
 
     private def add_density_commands
       add_commands(["density", "d"], "draw a density plot") do |opt|
-        add_canvas(opt)
-        add_grid(opt)
-        add_fmt_xyxy(opt)
-        add_ylim(opt)
         add_xlim(opt)
+        add_ylim(opt)
+        add_fmt_xyxy(opt)
+        add_grid(opt)
+        add_canvas(opt)
       end
     end
 
@@ -348,7 +356,7 @@ module YouPlot2
     end
 
     private def add_xscale(opt : OptionParser)
-      opt.on("--xscale STR", "x-axis scaling (identity, log10, ln, log2, sqrt, cbrt)") do |v|
+      opt.on("--xscale STR", "scaling (identity, log10, ln, log2, sqrt, cbrt)") do |v|
         @params.xscale = v
       end
     end
@@ -378,14 +386,14 @@ module YouPlot2
 
     private def add_fmt_xyxy(opt : OptionParser)
       opt.on("--fmt STR",
-        "xyy  : x, y1, y2, y3…  (default)\n" \
-        "                                  xyxy : x1,y1, x2,y2…") do |v|
+        "xyy  = x, y1, y2, y3, ... (default)\n" \
+        "xyxy = x1, y1, x2, y2, ...") do |v|
         @options.fmt = v
       end
     end
 
     private def add_fmt_yx(opt : OptionParser)
-      opt.on("--fmt STR", "xy (default) or yx") do |v|
+      opt.on("--fmt STR", "column order (xy [default], yx)") do |v|
         @options.fmt = v
       end
     end
