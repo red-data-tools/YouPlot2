@@ -77,6 +77,26 @@ describe YouPlot2::Command do
     last_plot.strip.should eq(render_plot("lines", input, "-T").strip)
   end
 
+  it "updates inferred axis labels for each progressive transposed line plot" do
+    input = "day,1,2\ntemperature,20,25\n"
+    frames = render_plot("line", input, "-T", "-p").split(/\e\[\d+F/).select(&.includes?('┌'))
+
+    frames.size.should eq(2)
+    frames[0].should contain("day")
+    frames[1].should contain("temperature")
+    last_plot = frames[1].gsub(/\e\[[0-9;?]*[A-Za-z]/, "")
+    last_plot.strip.should eq(render_plot("line", input, "-T").strip)
+  end
+
+  it "keeps an explicit axis label across progressive transposed line plots" do
+    input = "day,1,2\ntemperature,20,25\n"
+    frames = render_plot("line", input, "-T", "-p", "--ylabel", "Reading")
+      .split(/\e\[\d+F/).select(&.includes?('┌'))
+
+    frames.size.should eq(2)
+    frames.count(&.includes?("Reading")).should eq(2)
+  end
+
   it "waits for a complete quoted CSV record in progressive mode" do
     first_path = temp_command_path("csv-part-1")
     second_path = temp_command_path("csv-part-2")

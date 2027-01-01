@@ -251,6 +251,9 @@ module YouPlot2
     end
 
     private def create_plot(cmd : String) : ::UnicodePlot::Plot
+      # Inferred labels belong to the current plot or progressive frame.
+      params = @params.dup
+
       case cmd
       when "bar", "barplot"
         Backends::UnicodePlot.barplot(data!, params, options.fmt)
