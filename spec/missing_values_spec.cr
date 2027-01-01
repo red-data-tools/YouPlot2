@@ -95,3 +95,31 @@ describe "empty bar series" do
     end
   end
 end
+
+describe "delimiter-only CSV input" do
+  {"bar", "count"}.each do |command|
+    it "reports no data for #{command} with and without progressive mode" do
+      {",\r\n,\n,", "x,y\n,\n,"}.each do |input|
+        expect_raises(YouPlot2::NoDataError) { render_plot(command, input) }
+        expect_raises(YouPlot2::NoDataError) { render_plot(command, input, "-p") }
+      end
+    end
+  end
+
+  it "uses the configured delimiter when checking for data" do
+    expect_raises(YouPlot2::NoDataError, /no data/) do
+      YouPlot2::DSV.parse("|\r\n||\n|", '|', false, true)
+    end
+  end
+
+  it "skips delimiter-only rows and preserves quoted fields and partially empty rows" do
+    quoted_rows = "\"\",\"\"\n\"alpha\n,\nbeta\",4\n"
+    clean = "label,value\n#{quoted_rows}plain,\n"
+    padded = ",,\r\nlabel,value\n,,\n#{quoted_rows},\rplain,\n,,"
+
+    data = YouPlot2::DSV.parse(padded, ',', true, false)
+    data.series.should eq([["", "alpha\n,\nbeta", "plain"], ["", "4", ""]])
+    render_plot("bar", padded).should eq(render_plot("bar", clean))
+    render_plot("bar", padded, "-p").should eq(render_plot("bar", clean, "-p"))
+  end
+end

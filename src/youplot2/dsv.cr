@@ -8,10 +8,7 @@ module YouPlot2
 
     def parse(input : String, delimiter : Char, headers : Bool?, transpose : Bool) : Data
       rows = parse_rows(input, delimiter)
-
-      # Remove blank rows
-      rows.reject! { |row| row.empty? || row.all?(Nil) }
-      raise DataError.new("input contains no data rows") if rows.empty?
+      raise NoDataError.new("input contains no data rows") if rows.empty?
 
       hdrs = get_headers(rows, headers, transpose)
       series = get_series(rows, headers, transpose)
@@ -23,7 +20,45 @@ module YouPlot2
     def parse_rows(input : String, delimiter : Char) : Array(Array(String?))
       # Crystal's CSV lexer treats NUL as end of input, silently dropping later rows.
       raise DataError.new("input contains a NUL byte") if input.includes?('\0')
-      CSV.parse(input, separator: delimiter).map { |row| row.map { |value| value.as(String?) } }
+
+      CSV.parse(without_delimiter_only_rows(input, delimiter), separator: delimiter).compact_map do |row|
+        row.map { |value| value.as(String?) } unless row.empty?
+      end
+    end
+
+    private def without_delimiter_only_rows(input : String, delimiter : Char) : String
+      # Check the source so quoted empty cells and newlines inside quoted fields are preserved.
+      reader = Char::Reader.new(input)
+      bytes = input.to_slice
+      filtered = nil.as(String::Builder?)
+      in_quotes = false
+      only_delimiters = true
+      line_start = 0
+      copy_start = 0
+
+      loop do
+        char = reader.current_char
+        if char.in?('\r', '\n', '\0')
+          if only_delimiters && reader.pos > line_start
+            filtered ||= String::Builder.new
+            filtered.write(bytes[copy_start...line_start])
+            copy_start = reader.pos
+          end
+          line_start = reader.pos + 1
+          only_delimiters = !in_quotes
+        elsif char != delimiter || reader.error
+          in_quotes = !in_quotes if char == CSV::DEFAULT_QUOTE_CHAR
+          only_delimiters = false
+        end
+        break unless reader.has_next?
+
+        reader.next_char
+      end
+
+      return input unless filtered
+
+      filtered.write(bytes[copy_start..])
+      filtered.to_s
     end
 
     def build_data(headers : Array(String)?, series : Array(Array(String?))) : Data

@@ -172,7 +172,6 @@ module YouPlot2
       @progressive_pending_record = ""
 
       rows.each do |row|
-        next if row.empty? || row.all?(Nil)
         @data = progressive_update_data(row)
         next unless @data
         next unless progressive_ready?(cmd)
