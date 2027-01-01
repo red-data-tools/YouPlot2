@@ -6,6 +6,19 @@ def temp_command_path(prefix : String) : String
   File.join(Dir.tempdir, "youplot2-#{prefix}-#{Process.pid}-#{Time.utc.to_unix_ms}-#{Random.rand(1_000_000)}.txt")
 end
 
+private class PassObservingOutput < IO::Memory
+  getter pass_contents_at_flush = [] of String
+
+  def initialize(@pass_path : String)
+    super()
+  end
+
+  def flush
+    @pass_contents_at_flush << File.read(@pass_path)
+    super
+  end
+end
+
 describe YouPlot2::Command do
   it "reads a one-row transposed input with headers as one series" do
     data = YouPlot2::DSV.parse("sample\t1\t2\n", '\t', true, true)
@@ -221,6 +234,53 @@ describe YouPlot2::Command do
     ensure
       File.delete(input_path) if File.exists?(input_path)
       File.delete(expected_output_path) if File.exists?(expected_output_path)
+    end
+  end
+
+  it "keeps the raw data and the plot when both destinations name the same file" do
+    input_path = temp_command_path("shared-input")
+    output_path = temp_command_path("shared-output")
+    symlink_path = temp_command_path("shared-symlink")
+    hardlink_path = temp_command_path("shared-hardlink")
+    input = "x,y\n1,2\n3,4\n"
+
+    begin
+      File.write(input_path, input)
+      expected = input + render_plot("line", input)
+      YouPlot2::Command.new(["line", "-H", "-d,", "--pass", output_path, "--output", output_path, input_path]).run
+      File.read(output_path).should eq(expected)
+
+      File.symlink(output_path, symlink_path)
+      File.link(output_path, hardlink_path)
+      dot_path = File.join(File.dirname(output_path), ".", File.basename(output_path))
+      [dot_path, symlink_path, hardlink_path].each do |alias_path|
+        File.write(output_path, "previous contents")
+        YouPlot2::Command.new(["line", "-H", "-d,", "--pass", output_path, "--output", alias_path, input_path]).run
+        File.read(alias_path).should eq(expected)
+      end
+    ensure
+      [input_path, symlink_path, hardlink_path, output_path].each do |path|
+        File.delete(path) if File.exists?(path)
+      end
+    end
+  end
+
+  it "flushes passed data before each progressive frame" do
+    input_path = temp_command_path("progressive-flush-input")
+    pass_path = temp_command_path("progressive-flush-pass")
+    begin
+      File.write(input_path, SIMPLE_INPUT)
+      output = PassObservingOutput.new(pass_path)
+      command = YouPlot2::Command.new(["line", "-p", "--pass", pass_path, input_path])
+      command.options.output = output
+      command.run
+
+      output.pass_contents_at_flush.first(2).should eq(["1\t2\n", SIMPLE_INPUT])
+      File.read(pass_path).should eq(SIMPLE_INPUT)
+    ensure
+      [input_path, pass_path].each do |path|
+        File.delete(path) if File.exists?(path)
+      end
     end
   end
 

@@ -319,6 +319,7 @@ module YouPlot2
     private def output_data(input : String)
       if io = pass_io
         io.print(input)
+        io.flush if options.progressive?
       end
     end
 
@@ -356,14 +357,19 @@ module YouPlot2
     private def output_io : IO
       if options.output.object_id == STDERR.object_id
         if path = options.output_path
-          options.output = open_output_file(path, "--output")
+          options.output = open_output_file(path, "--output", reuse: options.pass)
         end
       end
 
       options.output
     end
 
-    private def open_output_file(path : String, option : String) : IO
+    private def open_output_file(path : String, option : String, *, reuse : IO? = nil) : IO
+      # Compare file identities before opening a second path that could truncate the pass file.
+      if reuse.is_a?(File) && (info = File.info?(path)) && info.same_file?(reuse.info)
+        return reuse
+      end
+
       File.open(path, "w")
     rescue ex : File::Error
       raise InputError.new("failed to open #{path.inspect} from #{option}: #{ex.message}", cause: ex)
