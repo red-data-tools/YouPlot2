@@ -1,6 +1,6 @@
 module YouPlot2
   def self.run(argv : Array(String) = ARGV.dup, stderr : IO = STDERR) : Int32
-    Command.new(argv).run
+    Command.new(argv, stderr: stderr).run
     0
   rescue ex : Error
     stderr.puts "YouPlot2: #{ex.message}"

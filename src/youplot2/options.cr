@@ -13,6 +13,7 @@ module YouPlot2
     # Path for --output FILE.
     property output_path : String? = nil
     property fmt : String = "xyy"
+    property? combine : Bool = false
     property? progressive : Bool = false
     property? reverse : Bool = false
     property? color_names : Bool = false

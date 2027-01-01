@@ -53,7 +53,10 @@ module YouPlot2
         Version: #{VERSION}
         Source:  https://github.com/red-data-tools/YouPlot2
 
-        Usage:   #{@executable_name} <command> [options] <in.tsv>
+        Usage:   #{@executable_name} <command> [options] [FILE ...]
+
+        Plot each file separately. Use --combine for a single plot.
+        Read standard input when no file is given or where FILE is -.
 
         Commands:
             barplot    bar           draw a horizontal barplot
@@ -112,6 +115,10 @@ module YouPlot2
         @options.headers = true
       end
 
+      opt.on("--combine", "combine files into one plot with a single header row, if present") do
+        @options.combine = true
+      end
+
       opt.on("-T", "--transpose", "transpose axes of input data") do
         @options.transpose = true
       end
@@ -156,7 +163,7 @@ module YouPlot2
       opt.on("--labels", "show labels (default)") { @params.labels = true }
       opt.on("--no-labels", "hide labels") { @params.labels = false }
 
-      opt.on("-p", "--progress", "progressive mode [experimental]") do
+      opt.on("-p", "--progress", "update one plot from all inputs [experimental]") do
         @options.progressive = true
       end
 
@@ -199,13 +206,15 @@ module YouPlot2
 
     private def set_subcommand(cmd : String, options : OptionRegistrar)
       @command = cmd
-      @opt.banner = "\nUsage: #{@executable_name} #{cmd} [options] <in.tsv>\n\nOptions for #{cmd}:"
+      @opt.banner = "\nUsage: #{@executable_name} #{cmd} [options] [FILE ...]\n\nOptions for #{cmd}:"
       @command_help = help_for_command(cmd, options)
       options.call(@opt)
     end
 
     private def help_for_command(cmd : String, options : OptionRegistrar) : String
-      "\nUsage: #{@executable_name} #{cmd} [options] <in.tsv>\n\n" \
+      "\nUsage: #{@executable_name} #{cmd} [options] [FILE ...]\n\n" \
+      "Plot each file separately. Use --combine for a single plot.\n" \
+      "Read standard input when no file is given or where FILE is -.\n\n" \
       "Options for #{cmd}:\n" \
       "#{options_help(options)}\n\n" \
       "Common options:\n" \

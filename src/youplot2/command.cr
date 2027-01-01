@@ -5,7 +5,7 @@ module YouPlot2
     getter options : Options
     getter data : Data?
 
-    def initialize(@argv : Array(String) = ARGV.dup)
+    def initialize(@argv : Array(String) = ARGV.dup, *, @stdin : IO = STDIN, @stderr : IO = STDERR)
       @params = Parameters.new
       @options = Options.new
       @command = nil
@@ -34,11 +34,38 @@ module YouPlot2
       elsif options.progressive?
         process_progressive_input(input_files, cmd)
       else
-        process_input(read_inputs(input_files), cmd)
+        process_batch_inputs(input_files, cmd)
       end
       completed = true
     ensure
       finalize_streams(suppress_errors: !completed)
+    end
+
+    private def process_batch_inputs(input_files : Array(String), cmd : String)
+      paths = input_files.empty? ? ["-"] : input_files
+      if options.combine? || paths.size == 1
+        process_input(paths.map { |path| read_input(path) }, cmd)
+        return
+      end
+
+      # Read all sources before opening output paths that may alias an input.
+      inputs = paths.map do |path|
+        read_input(path)
+      rescue ex : InputError
+        raise ex unless ex.cause.is_a?(File::NotFoundError)
+        ex
+      end
+
+      plotted = false
+      inputs.each do |input|
+        if input.is_a?(InputError)
+          @stderr.puts "YouPlot2: #{input.message}"
+        elsif !input.empty?
+          process_input([input], cmd)
+          plotted = true
+        end
+      end
+      raise NoDataError.new("input contains no data rows") unless plotted
     end
 
     private def process_input(inputs : Array(String), cmd : String)
@@ -95,6 +122,8 @@ module YouPlot2
 
       pass_info = File.info(pass_path)
       input_files.each do |input_path|
+        next if input_path == "-"
+
         if pass_info.same_file?(File.info(input_path))
           raise UsageError.new("--pass FILE must not refer to a progressive input file: #{input_path.inspect}")
         end
@@ -106,15 +135,17 @@ module YouPlot2
     private def read_progressive_inputs(input_files : Array(String), cmd : String,
                                         previous_lines : Int32, &stop : -> Bool) : Int32
       if input_files.empty?
-        return read_progressive_io(STDIN, cmd, previous_lines, stop)
+        return read_progressive_io(@stdin, cmd, previous_lines, stop)
       end
 
       input_files.each do |path|
         break if stop.call
 
-        File.open(path) do |file|
-          previous_lines = read_progressive_io(file, cmd, previous_lines, stop)
-        end
+        previous_lines = if path == "-"
+                           read_progressive_io(@stdin, cmd, previous_lines, stop)
+                         else
+                           File.open(path) { |file| read_progressive_io(file, cmd, previous_lines, stop) }
+                         end
       rescue ex : File::Error
         raise InputError.new("failed to read #{path.inspect}: #{ex.message}", cause: ex)
       end
@@ -281,16 +312,12 @@ module YouPlot2
       @data || raise DataError.new("no data loaded")
     end
 
-    private def read_input_file(path : String) : String
+    private def read_input(path : String) : String
+      return @stdin.gets_to_end if path == "-"
+
       File.read(path)
     rescue ex : File::Error
       raise InputError.new("failed to read #{path.inspect}: #{ex.message}", cause: ex)
-    end
-
-    private def read_inputs(input_files : Array(String)) : Array(String)
-      return [STDIN.gets_to_end] if input_files.empty?
-
-      input_files.map { |path| read_input_file(path) }
     end
 
     private def join_inputs(inputs : Array(String)) : String

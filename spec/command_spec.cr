@@ -32,7 +32,7 @@ describe YouPlot2::Command do
     begin
       File.write(first_path, "1\t2\n")
       File.write(second_path, "3\t4\n")
-      command = YouPlot2::Command.new(["line", first_path, "--", second_path])
+      command = YouPlot2::Command.new(["line", "--combine", first_path, "--", second_path])
       command.options.output = IO::Memory.new
       command.run
       command.data.try(&.series[0].size).should eq(2)
@@ -141,35 +141,68 @@ describe YouPlot2::Command do
     end
   end
 
-  it "treats multiple input files as one data stream" do
-    input1_path = temp_command_path("multi-input-1")
-    input2_path = temp_command_path("multi-input-2")
-    combined_output_path = temp_command_path("multi-output-combined")
-    split_output_path = temp_command_path("multi-output-split")
+  it "plots each file with its own header and keeps all input and plot output" do
+    first_path = temp_command_path("multi-first")
+    empty_path = temp_command_path("multi-empty")
+    last_path = temp_command_path("multi-last")
+    output_path = temp_command_path("multi-output")
+    first = "x,cats\n1,2"
+    last = "time,dogs\n20,50\n21,60\n"
 
     begin
-      File.write(input1_path, "1\t2\n")
-      File.write(input2_path, "3\t4\n")
-
-      # Equivalent to old per-file plotting behavior.
-      YouPlot2::Command.new(["line", "--output", split_output_path, input1_path]).run
-      YouPlot2::Command.new(["line", "--output", split_output_path, input2_path]).run
-      split_output = File.read(split_output_path)
-
-      # Current behavior should parse concatenated inputs and produce one plot.
-      YouPlot2::Command.new(["line", "--output", combined_output_path, input1_path, input2_path]).run
-      combined_output = File.read(combined_output_path)
-
-      combined_output.should_not eq(split_output)
+      File.write(first_path, first)
+      File.write(empty_path, "")
+      File.write(last_path, last)
+      File.write(output_path, "previous contents")
+      YouPlot2::Command.new(["line", "-H", "-d,", "--output", output_path, "--pass", last_path,
+                             first_path, empty_path, last_path]).run
+      File.read(output_path).should eq(render_plot("line", first) + render_plot("line", last))
+      File.read(last_path).should eq(first + last)
     ensure
-      File.delete(input1_path) if File.exists?(input1_path)
-      File.delete(input2_path) if File.exists?(input2_path)
-      File.delete(combined_output_path) if File.exists?(combined_output_path)
-      File.delete(split_output_path) if File.exists?(split_output_path)
+      [first_path, empty_path, last_path, output_path].each do |path|
+        File.delete(path) if File.exists?(path)
+      end
     end
   end
 
-  {"batch", "progressive"}.each do |mode|
+  it "reads standard input and warns about missing files in argument order" do
+    missing_path = temp_command_path("multi-missing")
+    last_path = temp_command_path("multi-after-stdin")
+    first = "day,value\n1,2\n"
+    last = "month,total\n20,50\n"
+
+    begin
+      File.write(last_path, last)
+      output = IO::Memory.new
+      args = ["line", "-H", "-d,", "-", missing_path, last_path]
+      command = YouPlot2::Command.new(args, stdin: IO::Memory.new(first), stderr: output)
+      command.options.output = output
+      command.run
+
+      first_plot = render_plot("line", first)
+      last_plot = render_plot("line", last)
+      output.to_s.should start_with(first_plot + "YouPlot2: failed to read #{missing_path.inspect}")
+      output.to_s.should end_with(last_plot)
+    ensure
+      File.delete(last_path) if File.exists?(last_path)
+    end
+  end
+
+  it "reports no data if none of the files has input" do
+    empty_path = temp_command_path("multi-only-empty")
+    missing_path = temp_command_path("multi-only-missing")
+    begin
+      File.write(empty_path, "")
+      stderr = IO::Memory.new
+      YouPlot2.run(["line", empty_path, missing_path], stderr: stderr).should eq(1)
+      stderr.to_s.should contain(missing_path)
+      stderr.to_s.should contain("no data rows")
+    ensure
+      File.delete(empty_path) if File.exists?(empty_path)
+    end
+  end
+
+  {"combined", "progressive"}.each do |mode|
     it "separates files without a trailing newline in #{mode} mode" do
       first_path = temp_command_path("boundary-first")
       empty_path = temp_command_path("boundary-empty")
@@ -184,7 +217,7 @@ describe YouPlot2::Command do
         File.write(empty_path, "")
         File.write(last_path, last)
         args = ["bar", "-H", "-d,", "--pass", pass_path, first_path, empty_path, last_path]
-        args << "-p" if mode == "progressive"
+        args << (mode == "progressive" ? "-p" : "--combine")
         command = YouPlot2::Command.new(args)
         output = IO::Memory.new
         command.options.output = output

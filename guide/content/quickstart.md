@@ -73,6 +73,10 @@ printf '1\n3\n2\n4\n3\n' | uplot2 hist
 printf 'red\nblue\nred\n' | uplot2 count
 ```
 
-To read a file instead of a pipe, run `uplot2 line values.tsv`. Run `uplot2 --help` for all commands, or `uplot2 <command> --help` for command options.
+To read a file, run `uplot2 line values.tsv`. With multiple files, YouPlot2 draws a separate plot for each file in argument order. With `-H`, it reads a header from each file.
+
+Use `uplot2 line --combine first.tsv second.tsv` to draw one plot from files that form a single dataset. In this mode, `-H` reads the header from the first row of the combined input. `--progress` also updates one plot from all inputs.
+
+YouPlot2 reads standard input when you omit the filenames or use `-` in place of a filename. Run `uplot2 --help` for all commands, or `uplot2 <command> --help` for command options.
 
 {{< guidenav current="quickstart" >}}
